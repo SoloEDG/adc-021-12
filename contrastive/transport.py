@@ -1,4 +1,5 @@
 import time,threading
+from .meter import array_nbytes
 
 class Session:
     """Parent-owned step/phase envelope; one deadline includes complete I/O.
@@ -8,6 +9,9 @@ class Session:
     """
     def __init__(self,connections,step,timeout=15.):
         self.connections=connections;self.step=step;self.deadline=time.monotonic()+timeout;self.bytes_sent=0;self.failed=False
+        # Logical training-array bytes actually handed to each connection,
+        # keyed by phase (the metric required by the payload budget).
+        self.array_bytes_sent={}
     def _bounded(self,operation):
         remaining=self.deadline-time.monotonic()
         if self.failed or remaining<=0:raise RuntimeError('session deadline expired')
@@ -28,6 +32,7 @@ class Session:
         import pickle
         msg=(self.step,phase,payload)
         self.bytes_sent+=len(pickle.dumps(msg,protocol=5))
+        self.array_bytes_sent[phase]=self.array_bytes_sent.get(phase,0)+array_nbytes(payload)
         self._bounded(lambda:self.connections[rank].send(msg))
     def receive(self,phase):
         out=[]
